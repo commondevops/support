@@ -40,12 +40,21 @@ jobs:
               headers = {'Content-Type': 'application/json'}
               if github:
                   headers['Authorization'] = 'Bearer ' + env['GH_TOKEN']
+              else:
+                  headers['User-Agent'] = 'DiscordBot (https://github.com/commondevops/support, 1.0)'
               payload = json.dumps(data).encode() if data is not None else None
               try:
                   with urlopen(Request(url, payload, headers, method=method), timeout=15) as result:
                       return json.load(result)
               except Exception as err:
                   service = 'GitHub' if github else 'Discord'
+                  if not github and hasattr(err, 'read'):
+                      try:
+                          code = json.load(err).get('code')
+                          if isinstance(code, int):
+                              print(f'Discord API error code {code}')
+                      except (ValueError, AttributeError):
+                          pass
                   sys.exit(f"{service} request failed ({getattr(err, 'code', 'unknown')}). Check the forum and publication marker before retrying.")
 
           number = int(json.load(open(env['GITHUB_EVENT_PATH']))['issue']['number'])
