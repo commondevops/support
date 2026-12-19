@@ -10,7 +10,7 @@
 
 Use one issue per problem. Include the project name and version, what you tried, and a small example when possible. If you find a matching issue, add new details there.
 
-**Everything here is public.** Remove credentials, personal data and private URLs from text, logs and screenshots. Maintainers may share your issue title and link in the Common DevOps Discord support forum. Keep follow-up details and solutions on GitHub so others can find them.
+**Everything here is public.** Remove credentials, personal data and private URLs from text, logs and screenshots. Your issue number, title and link may appear automatically in the Common DevOps Discord support forum. Keep follow-up details and solutions on GitHub so others can find them.
 
 For suspected vulnerabilities, use the affected project's private security reporting channel. Never post vulnerability details in an issue or on Discord.
 

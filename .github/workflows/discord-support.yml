@@ -1,18 +1,24 @@
-name: Publish reviewed issue to Discord
+name: Publish support issue to Discord
 on:
   issues:
-    types: [labeled]
+    types: [opened, labeled]
 
 permissions:
   issues: write
 
-concurrency:
-  group: discord-issue-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 jobs:
   publish:
-    if: github.event.label.name == 'discord-publish' && github.event.issue.state == 'open'
+    if: >-
+      github.repository == 'commondevops/support' &&
+      github.event.repository.private == false &&
+      github.event.issue.state == 'open' &&
+      vars.DISCORD_PUBLISH_DISABLED != 'true' &&
+      ((github.event.action == 'opened' && vars.DISCORD_AUTO_PUBLISH == 'true') ||
+       (github.event.action == 'labeled' && github.event.label.name == 'discord-publish'))
+    concurrency:
+      group: support-forum-publisher
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -57,16 +63,25 @@ jobs:
                           pass
                   sys.exit(f"{service} request failed ({getattr(err, 'code', 'unknown')}). Check the forum and publication marker before retrying.")
 
-          number = int(json.load(open(env['GITHUB_EVENT_PATH']))['issue']['number'])
+          from datetime import datetime, timedelta, timezone
+          with open(env['GITHUB_EVENT_PATH']) as source:
+              event = json.load(source)
+          number = int(event['issue']['number'])
           repo = env['GITHUB_REPOSITORY']
           api = f"https://api.github.com/repos/{repo}/issues"
           issue_url = f"{api}/{number}"
           issue = request(issue_url)
-          if issue['state'] != 'open' or 'discord-publish' not in {x['name'] for x in issue['labels']}:
+          def eligible(item):
+              return (item['state'] == 'open' and item['url'] == issue_url
+                      and item['id'] == event['issue']['id'] and 'pull_request' not in item
+                      and (event['action'] == 'opened' or
+                           ('discord-publish' in {x['name'] for x in item['labels']}
+                            and item['title'] == event['issue']['title'])))
+          if not eligible(issue):
               sys.exit(0)
           marker = '<!-- commondevops-discord-v1 -->'
           page = 1
-          while True:
+          while page <= 10:
               comments = request(f"{issue_url}/comments?per_page=100&page={page}")
               for c in comments:
                   if c['user']['login'] == 'github-actions[bot]' and c['body'].startswith(marker):
@@ -75,14 +90,34 @@ jobs:
                   break
               page += 1
 
+          else:
+              sys.exit('Comment scan limit reached. Review manually.')
+          if event['action'] == 'opened':
+              # Serialize publishers and bound bursts. Hold overflow for human review.
+              since = (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime('%Y-%m-%dT%H:%M:%SZ')
+              recent = request(f'{api}/comments?per_page=100&since={since}')
+              if len(recent) == 100 or sum(
+                  c['user']['login'] == 'github-actions[bot]' and c['body'].startswith(marker)
+                  for c in recent
+              ) >= 5:
+                  sys.exit('Automatic publishing paused by volume limit. Review and apply discord-publish.')
+          issue = request(issue_url)
+          if not eligible(issue):
+              sys.exit(0)
+          title = ' '.join(issue['title'].split())
+          if not re.fullmatch(r'[A-Za-z0-9 ,()_+?-]{3,80}', title):
+              title = 'Technical support request'
+
           # Reserve before sending. Ambiguous failures require manual reconciliation.
           reservation = request(issue_url + '/comments', {'body': marker + '\nDiscord publication pending maintainer verification.'})
           payload = {
-              'thread_name': f"#{number} {issue['title']}"[:100],
+              'thread_name': f"#{number} {title}"[:100],
               'content': f"Common DevOps support request #{number}\n<https://github.com/{repo}/issues/{number}>",
               'allowed_mentions': {'parse': []}
           }
           if tag:
               payload['applied_tags'] = [tag]
+          if not eligible(request(issue_url)):
+              sys.exit('Issue eligibility changed. Review the pending receipt.')
           thread = request(webhook + '?wait=true', payload, github=False)['channel_id']
           request(f"{api}/comments/{reservation['id']}", {'body': marker + f"\nShared in the Common DevOps Discord support forum. Thread ID `{thread}`."}, 'PATCH')
