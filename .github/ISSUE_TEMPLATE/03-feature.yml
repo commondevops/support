@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a change and explain who it would help.
+body:
+- type: markdown
+  attributes:
+    value: '**This issue is public.** Remove secrets and personal data. The title
+      and link may be shared on Discord. Report security vulnerabilities privately.'
+- type: input
+  attributes:
+    label: Project or service
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: What problem would this solve?
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: What change would you like?
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Additional context
+    description: Include relevant versions, operating system or a short redacted example.
+  validations:
+    required: false
