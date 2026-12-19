@@ -1,0 +1,28 @@
+name: Technical support
+description: Get help using a Common DevOps project or service.
+body:
+- type: markdown
+  attributes:
+    value: '**This issue is public.** Remove secrets and personal data. The title
+      and link may be shared on Discord. Report security vulnerabilities privately.'
+- type: input
+  attributes:
+    label: Project or service
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: What are you trying to do?
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: What happened and what have you tried?
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Additional context
+    description: Include relevant versions, operating system or a short redacted example.
+  validations:
+    required: false

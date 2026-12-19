@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a reproducible problem.
+body:
+- type: markdown
+  attributes:
+    value: '**This issue is public.** Remove secrets and personal data. The title
+      and link may be shared on Discord. Report security vulnerabilities privately.'
+- type: input
+  attributes:
+    label: Project or service
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Steps to reproduce
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Expected behavior
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Actual behavior
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Additional context
+    description: Include relevant versions, operating system or a short redacted example.
+  validations:
+    required: false

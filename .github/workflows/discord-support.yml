@@ -1,0 +1,79 @@
+name: Publish reviewed issue to Discord
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: discord-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.label.name == 'discord-publish' && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Create one forum thread for a reviewed issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBHOOK: ${{ secrets.DISCORD_FORUM_WEBHOOK }}
+          TAG: ${{ vars.DISCORD_FORUM_TAG_ID }}
+        shell: python
+        run: |
+          import json, os, re, sys
+          from urllib.request import Request, urlopen
+
+          env = os.environ
+          webhook = env.get('WEBHOOK', '').strip()
+          if not webhook:
+              sys.exit('Configure DISCORD_FORUM_WEBHOOK before publishing.')
+          if not re.fullmatch(r'https://discord[.]com/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_.-]+', webhook):
+              sys.exit('Use the unmodified Discord forum webhook URL.')
+          tag = env.get('TAG', '').strip()
+          if tag and not re.fullmatch('[0-9]+', tag):
+              sys.exit('Invalid forum tag ID.')
+
+          def request(url, data=None, method=None, github=True):
+              headers = {'Content-Type': 'application/json'}
+              if github:
+                  headers['Authorization'] = 'Bearer ' + env['GH_TOKEN']
+              payload = json.dumps(data).encode() if data is not None else None
+              try:
+                  with urlopen(Request(url, payload, headers, method=method), timeout=15) as result:
+                      return json.load(result)
+              except Exception as err:
+                  service = 'GitHub' if github else 'Discord'
+                  sys.exit(f"{service} request failed ({getattr(err, 'code', 'unknown')}). Check the forum and publication marker before retrying.")
+
+          number = int(json.load(open(env['GITHUB_EVENT_PATH']))['issue']['number'])
+          repo = env['GITHUB_REPOSITORY']
+          api = f"https://api.github.com/repos/{repo}/issues"
+          issue_url = f"{api}/{number}"
+          issue = request(issue_url)
+          if issue['state'] != 'open' or 'discord-publish' not in {x['name'] for x in issue['labels']}:
+              sys.exit(0)
+          marker = '<!-- commondevops-discord-v1 -->'
+          page = 1
+          while True:
+              comments = request(f"{issue_url}/comments?per_page=100&page={page}")
+              for c in comments:
+                  if c['user']['login'] == 'github-actions[bot]' and c['body'].startswith(marker):
+                      sys.exit(0 if 'Thread ID' in c['body'] else 'Pending publication. Check the forum before retrying.')
+              if len(comments) < 100:
+                  break
+              page += 1
+
+          # Reserve before sending. Ambiguous failures require manual reconciliation.
+          reservation = request(issue_url + '/comments', {'body': marker + '\nDiscord publication pending maintainer verification.'})
+          payload = {
+              'thread_name': f"#{number} {issue['title']}"[:100],
+              'content': f"Common DevOps support request #{number}\n<https://github.com/{repo}/issues/{number}>",
+              'allowed_mentions': {'parse': []}
+          }
+          if tag:
+              payload['applied_tags'] = [tag]
+          thread = request(webhook + '?wait=true', payload, github=False)['channel_id']
+          request(f"{api}/comments/{reservation['id']}", {'body': marker + f"\nShared in the Common DevOps Discord support forum. Thread ID `{thread}`."}, 'PATCH')
